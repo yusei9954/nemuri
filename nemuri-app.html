@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>NEMURI - 睡眠管理</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#7c6af7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NEMURI">
+  <link rel="apple-touch-icon" href="./icon.svg">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117; --card: #161b22; --card2: #1e2430;
+      --accent: #7c6af7; --accent2: #58a6ff;
+      --text: #e6edf3; --text2: #8b949e;
+      --green: #3fb950; --red: #f85149; --yellow: #d29922;
+      --border: #30363d;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+      background: var(--bg); color: var(--text);
+      max-width: 430px; margin: 0 auto; min-height: 100vh; overflow-x: hidden;
+    }
+    .header {
+      padding: 16px 20px 12px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 10;
+    }
+    .header h1 { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: 2px; }
+    .header .date { font-size: 13px; color: var(--text2); }
+    .tab-content { display: none; padding: 16px 16px 90px; }
+    .tab-content.active { display: block; }
+    .card { background: var(--card); border-radius: 16px; padding: 20px; margin-bottom: 12px; border: 1px solid var(--border); }
+    .card-title { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+    .fatigue-circle-wrap { display: flex; flex-direction: column; align-items: center; padding: 16px 0; }
+    .fatigue-circle {
+      width: 140px; height: 140px; border-radius: 50%; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; border: 6px solid; margin-bottom: 14px;
+    }
+    .fatigue-num { font-size: 42px; font-weight: 700; line-height: 1; }
+    .fatigue-label { font-size: 11px; color: var(--text2); margin-top: 2px; }
+    .fatigue-status { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    .fatigue-advice { font-size: 13px; color: var(--text2); text-align: center; line-height: 1.6; white-space: pre-line; }
+    .stats-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .stat-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 10px; text-align: center; }
+    .stat-value { font-size: 22px; font-weight: 700; color: var(--accent); }
+    .stat-unit { font-size: 11px; color: var(--text2); }
+    .stat-label { font-size: 11px; color: var(--text2); margin-top: 2px; }
+    .streak-card {
+      background: linear-gradient(135deg, #1e1b4b, #1e3a5f); border-radius: 16px; padding: 16px 20px;
+      margin-bottom: 12px; display: flex; align-items: center; gap: 16px; border: 1px solid #3730a3;
+    }
+    .streak-icon { font-size: 36px; }
+    .streak-text h3 { font-size: 18px; font-weight: 700; }
+    .streak-text p { font-size: 12px; color: var(--text2); margin-top: 2px; }
+    .section-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; color: var(--text); }
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 13px; color: var(--text2); margin-bottom: 8px; }
+    .form-input {
+      width: 100%; background: var(--card2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; color: var(--text); font-size: 16px; outline: none; transition: border-color 0.2s;
+    }
+    .form-input:focus { border-color: var(--accent); }
+    textarea.form-input { resize: none; height: 80px; }
+    .slider-wrap { padding: 4px 0; }
+    input[type="range"] { width: 100%; -webkit-appearance: none; height: 6px; border-radius: 3px; background: var(--border); outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+    .slider-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); margin-top: 6px; }
+    .quality-display { text-align: center; font-size: 36px; margin: 8px 0; }
+    .btn { display: block; width: 100%; padding: 14px; border-radius: 12px; border: none; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.1s; }
+    .btn:active { transform: scale(0.98); opacity: 0.85; }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-secondary { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-install { background: linear-gradient(135deg, #7c6af7, #58a6ff); color: white; font-size: 14px; padding: 10px 16px; border-radius: 20px; border: none; cursor: pointer; white-space: nowrap; }
+    /* BGM grid: 2 rows x 3 cols */
+    .bgm-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .bgm-btn { background: var(--card2); border: 2px solid var(--border); border-radius: 14px; padding: 14px 8px; text-align: center; cursor: pointer; transition: all 0.2s; color: var(--text); }
+    .bgm-btn.active { border-color: var(--accent); background: rgba(124,106,247,0.15); }
+    .bgm-btn .bgm-icon { font-size: 26px; display: block; margin-bottom: 5px; }
+    .bgm-btn .bgm-name { font-size: 11px; font-weight: 600; display: block; }
+    .bgm-btn .bgm-desc { font-size: 10px; color: var(--text2); display: block; margin-top: 2px; }
+    .now-playing {
+      background: var(--card2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+    }
+    .playing-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.4)} }
+    .timer-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .timer-btn { flex: 1; padding: 10px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 13px; cursor: pointer; text-align: center; transition: all 0.2s; }
+    .timer-btn.active { border-color: var(--accent2); color: var(--accent2); }
+    .vol-row { display: flex; align-items: center; gap: 12px; }
+    .notif-row { display: flex; align-items: center; gap: 10px; }
+    .notif-row .form-input { flex: 1; }
+    .notif-status { font-size: 12px; margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--card2); }
+    .severity-row { display: flex; gap: 8px; margin-bottom: 16px; }
+    .sev-btn { flex: 1; padding: 12px 4px; border-radius: 10px; border: 2px solid var(--border); background: var(--card2); color: var(--text); font-size: 13px; cursor: pointer; text-align: center; transition: all 0.2s; line-height: 1.4; }
+    .sev-btn.active { border-color: var(--red); background: rgba(248,81,73,0.15); }
+    .migraine-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .migraine-item:last-child { border-bottom: none; }
+    .sev-badge { padding: 2px 8px; border-radius: 20px; font-size: 11px; background: rgba(248,81,73,0.2); color: var(--red); }
+    .record-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .record-item:last-child { border-bottom: none; }
+    .record-date { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+    .record-stats { display: flex; gap: 12px; font-size: 13px; flex-wrap: wrap; }
+    .chart-wrap { position: relative; height: 180px; margin-top: 8px; }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: 100%; max-width: 430px; background: var(--card); border-top: 1px solid var(--border);
+      display: flex; padding: 6px 0 env(safe-area-inset-bottom, 6px); z-index: 100;
+    }
+    .nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; background: none; border: none; color: var(--text2); font-size: 10px; cursor: pointer; transition: color 0.2s; }
+    .nav-btn .nav-icon { font-size: 22px; }
+    .nav-btn.active { color: var(--accent); }
+    .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(16px); background: #2d333b; color: var(--text); padding: 10px 20px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; z-index: 200; pointer-events: none; border: 1px solid var(--border); white-space: nowrap; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .empty-state { text-align: center; padding: 30px 20px; color: var(--text2); }
+    .empty-icon { font-size: 48px; margin-bottom: 12px; }
+    .bgm-section-label { grid-column: 1/-1; font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 1px; padding: 6px 2px 2px; border-top: 1px solid var(--border); margin-top: 2px; }
+    .bgm-section-label:first-child { border-top: none; margin-top: 0; }
+    .install-banner {
+      background: linear-gradient(135deg, rgba(124,106,247,0.15), rgba(88,166,255,0.1));
+      border: 1px solid rgba(124,106,247,0.4); border-radius: 16px; padding: 14px 16px;
+      margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .install-banner p { font-size: 13px; color: var(--text2); line-height: 1.5; }
+    .install-banner strong { color: var(--text); display: block; font-size: 14px; margin-bottom: 2px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <h1>🌙 NEMURI</h1>
+    <span class="date" id="header-date"></span>
+  </div>
+
+  <!-- HOME -->
+  <div id="tab-home" class="tab-content active">
+    <div id="install-banner" class="install-banner" style="display:none;">
+      <div>
+        <strong>📲 ホーム画面に追加</strong>
+        <p>アプリとして使えます</p>
+      </div>
+      <button class="btn-install" id="install-btn" onclick="triggerInstall()">追加する</button>
+    </div>
+    <div id="home-empty" style="display:none;">
+      <div class="empty-state">
+        <div class="empty-icon">😴</div>
+        <p>まだ記録がありません<br>「記録」タブから今日の睡眠を入力してください</p>
+      </div>
+      <button class="btn btn-primary" onclick="switchTab('record')">今日の記録を入力する</button>
+    </div>
+    <div id="home-data">
+      <div class="streak-card">
+        <div class="streak-icon">🔥</div>
+        <div class="streak-text">
+          <h3><span id="streak-count">0</span>日連続 7時起床</h3>
+          <p>目標：毎朝7:00までに起きる</p>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-item">
+          <div class="stat-value" id="stat-hours">-</div>
+          <div class="stat-unit">時間</div>
+          <div class="stat-label">睡眠時間</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="stat-quality">-</div>
+          <div class="stat-unit">/10</div>
+          <div class="stat-label">睡眠の質</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="stat-wake">-</div>
+          <div class="stat-unit"></div>
+          <div class="stat-label">起床時刻</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">今日の疲労度</div>
+        <div class="fatigue-circle-wrap">
+          <div class="fatigue-circle" id="fatigue-circle">
+            <span class="fatigue-num" id="fatigue-num">-</span>
+            <span class="fatigue-label">疲労度</span>
+          </div>
+          <div class="fatigue-status" id="fatigue-status">-</div>
+          <div class="fatigue-advice" id="fatigue-advice"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECORD -->
+  <div id="tab-record" class="tab-content">
+    <div class="section-title">今日の睡眠を記録</div>
+    <div class="card">
+      <div class="form-group">
+        <label class="form-label">📅 日付</label>
+        <input type="date" class="form-input" id="rec-date">
+      </div>
+      <div class="form-group">
+        <label class="form-label">🌙 就寝時間</label>
+        <input type="time" class="form-input" id="rec-bedtime" value="23:00">
+      </div>
+      <div class="form-group">
+        <label class="form-label">☀️ 起床時間</label>
+        <input type="time" class="form-input" id="rec-waketime" value="07:00">
+      </div>
+      <div class="form-group">
+        <label class="form-label">⭐ 睡眠の質：<span id="quality-val">5</span>/10</label>
+        <div class="slider-wrap">
+          <div class="quality-display" id="quality-emoji">😐</div>
+          <input type="range" min="1" max="10" value="5" id="rec-quality" oninput="updateQuality(this.value)">
+          <div class="slider-labels"><span>最悪</span><span>普通</span><span>最高</span></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">📝 メモ（任意）</label>
+        <textarea class="form-input" id="rec-memo" placeholder="気になること・特記事項..."></textarea>
+      </div>
+      <button class="btn btn-primary" onclick="saveRecord()">💾 保存する</button>
+    </div>
+    <div class="section-title" style="margin-top:4px;">最近の記録</div>
+    <div class="card">
+      <div id="recent-records"></div>
+    </div>
+  </div>
+
+  <!-- GRAPH -->
+  <div id="tab-graph" class="tab-content">
+    <div class="section-title">睡眠グラフ（直近7日）</div>
+    <div class="card">
+      <div class="card-title">睡眠時間</div>
+      <div class="chart-wrap"><canvas id="chart-sleep"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">疲労度の推移</div>
+      <div class="chart-wrap"><canvas id="chart-fatigue"></canvas></div>
+    </div>
+    <div class="stats-row">
+      <div class="stat-item">
+        <div class="stat-value" id="avg-sleep">-</div>
+        <div class="stat-unit">時間</div>
+        <div class="stat-label">平均睡眠</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="avg-quality">-</div>
+        <div class="stat-unit">/10</div>
+        <div class="stat-label">平均の質</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="avg-fatigue">-</div>
+        <div class="stat-unit">%</div>
+        <div class="stat-label">平均疲労度</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BGM -->
+  <div id="tab-bgm" class="tab-content">
+    <div class="section-title">🎵 BGMプレイヤー</div>
+    <div id="now-playing-bar" class="now-playing" style="display:none;">
+      <div class="playing-dot"></div>
+      <div>
+        <div style="font-size:13px;font-weight:600;" id="now-playing-name">-</div>
+        <div style="font-size:11px;color:var(--text2);" id="now-playing-sub">再生中</div>
+      </div>
+    </div>
+
+    <div class="bgm-grid">
+      <div class="bgm-section-label">バイノーラルビート</div>
+      <div class="bgm-btn" onclick="playBGM('delta')" id="bgm-delta">
+        <span class="bgm-icon">🌙</span>
+        <span class="bgm-name">睡眠用</span>
+        <span class="bgm-desc">デルタ波 2Hz</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('theta')" id="bgm-theta">
+        <span class="bgm-icon">💤</span>
+        <span class="bgm-name">うとうと</span>
+        <span class="bgm-desc">シータ波 6Hz</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('alpha')" id="bgm-alpha">
+        <span class="bgm-icon">😌</span>
+        <span class="bgm-name">リラックス</span>
+        <span class="bgm-desc">アルファ波 10Hz</span>
+      </div>
+      <div class="bgm-section-label">自然音</div>
+      <div class="bgm-btn" onclick="playBGM('rain')" id="bgm-rain">
+        <span class="bgm-icon">🌧️</span>
+        <span class="bgm-name">雨音</span>
+        <span class="bgm-desc">しとしと雨</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('wave')" id="bgm-wave">
+        <span class="bgm-icon">🌊</span>
+        <span class="bgm-name">波音</span>
+        <span class="bgm-desc">寄せては返す</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('fire')" id="bgm-fire">
+        <span class="bgm-icon">🔥</span>
+        <span class="bgm-name">焚き火</span>
+        <span class="bgm-desc">パチパチ</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('forest')" id="bgm-forest">
+        <span class="bgm-icon">🌲</span>
+        <span class="bgm-name">森</span>
+        <span class="bgm-desc">鳥のさえずり</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('stream')" id="bgm-stream">
+        <span class="bgm-icon">🏔️</span>
+        <span class="bgm-name">せせらぎ</span>
+        <span class="bgm-desc">山の川音</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('wind')" id="bgm-wind">
+        <span class="bgm-icon">💨</span>
+        <span class="bgm-name">風</span>
+        <span class="bgm-desc">そよ風〜強風</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('night')" id="bgm-night">
+        <span class="bgm-icon">🌃</span>
+        <span class="bgm-name">夜の虫</span>
+        <span class="bgm-desc">虫のさえずり</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('storm')" id="bgm-storm">
+        <span class="bgm-icon">⛈️</span>
+        <span class="bgm-name">雷雨</span>
+        <span class="bgm-desc">嵐と雷</span>
+      </div>
+      <div class="bgm-btn" onclick="playBGM('brown')" id="bgm-brown">
+        <span class="bgm-icon">🎧</span>
+        <span class="bgm-name">ブラウン</span>
+        <span class="bgm-desc">低音ノイズ</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">ボリューム</div>
+      <div class="vol-row">
+        <span style="font-size:18px;">🔈</span>
+        <input type="range" min="0" max="100" value="50" id="bgm-volume" oninput="updateVolume(this.value)" style="flex:1;">
+        <span style="font-size:18px;">🔊</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">タイマー（自動停止）</div>
+      <div class="timer-row">
+        <div class="timer-btn active" onclick="setTimer(0)" id="timer-0">オフ</div>
+        <div class="timer-btn" onclick="setTimer(30)" id="timer-30">30分</div>
+        <div class="timer-btn" onclick="setTimer(60)" id="timer-60">60分</div>
+        <div class="timer-btn" onclick="setTimer(90)" id="timer-90">90分</div>
+      </div>
+      <div id="timer-display" style="font-size:13px;color:var(--text2);text-align:center;min-height:18px;"></div>
+    </div>
+    <button class="btn btn-secondary" onclick="stopBGM()">⏹ 停止する</button>
+
+    <!-- 就寝リマインダー -->
+    <div class="card" style="margin-top:12px;">
+      <div class="card-title">🔔 就寝リマインダー</div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label class="form-label">通知する時刻</label>
+        <div class="notif-row">
+          <input type="time" class="form-input" id="reminder-time" value="23:00">
+          <button class="btn btn-primary" style="width:auto;padding:12px 16px;font-size:14px;" onclick="saveReminder()">設定</button>
+        </div>
+      </div>
+      <div class="notif-status" id="notif-status">🔕 通知は未設定です</div>
+      <button class="btn btn-secondary" style="margin-top:10px;font-size:13px;padding:10px;" onclick="cancelReminder()">通知をオフにする</button>
+    </div>
+
+    <div class="card" style="margin-top:12px;">
+      <div class="card-title">BGMについて</div>
+      <p style="font-size:13px;color:var(--text2);line-height:1.8;">
+        <strong style="color:var(--accent);font-size:11px;">— バイノーラルビート —</strong><br>
+        🌙 <strong style="color:var(--text);">睡眠用</strong>：デルタ波2Hz。深い眠りへ。<strong style="color:var(--yellow);">イヤホン必須。</strong><br>
+        💤 <strong style="color:var(--text);">うとうと</strong>：シータ波6Hz。入眠直前のまどろみ誘導。<br>
+        😌 <strong style="color:var(--text);">リラックス</strong>：アルファ波10Hz。就寝30分前から。<br><br>
+        <strong style="color:var(--accent);font-size:11px;">— 自然音 —</strong><br>
+        🌧️ <strong style="color:var(--text);">雨音</strong>：しとしと雨。集中・入眠サポート。<br>
+        🌊 <strong style="color:var(--text);">波音</strong>：寄せては返す波のリズム。<br>
+        🔥 <strong style="color:var(--text);">焚き火</strong>：パチパチと揺れる炎の音。<br>
+        🌲 <strong style="color:var(--text);">森</strong>：葉ずれと鳥のさえずり。<br>
+        🏔️ <strong style="color:var(--text);">せせらぎ</strong>：山の冷たい川音。<br>
+        💨 <strong style="color:var(--text);">風</strong>：そよ風〜強風のスイープ。<br>
+        🌃 <strong style="color:var(--text);">夜の虫</strong>：鈴虫・コオロギ。夏の夜。<br>
+        ⛈️ <strong style="color:var(--text);">雷雨</strong>：激しい雨＋ランダムな雷鳴。<br>
+        🎧 <strong style="color:var(--text);">ブラウンノイズ</strong>：低音ノイズ。深いリラックスに。
+      </p>
+    </div>
+  </div>
+
+  <!-- MIGRAINE -->
+  <div id="tab-migraine" class="tab-content">
+    <div class="section-title">💊 片頭痛トラッカー</div>
+    <div class="card">
+      <div class="card-title">今日の頭痛を記録</div>
+      <div class="form-group">
+        <label class="form-label">強度を選んでください</label>
+        <div class="severity-row">
+          <div class="sev-btn" onclick="selectSev(1)" id="sev-1">😐<br><span style="font-size:10px;">軽い</span></div>
+          <div class="sev-btn" onclick="selectSev(2)" id="sev-2">😟<br><span style="font-size:10px;">中程度</span></div>
+          <div class="sev-btn" onclick="selectSev(3)" id="sev-3">😣<br><span style="font-size:10px;">強い</span></div>
+          <div class="sev-btn" onclick="selectSev(4)" id="sev-4">🤯<br><span style="font-size:10px;">激しい</span></div>
+          <div class="sev-btn" onclick="selectSev(5)" id="sev-5">💀<br><span style="font-size:10px;">最悪</span></div>
+        </div>
+      </div>
+      <button class="btn btn-danger" onclick="saveMigraine()">記録する</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-item">
+        <div class="stat-value" id="mig-month">0</div>
+        <div class="stat-unit">回</div>
+        <div class="stat-label">今月</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="mig-avg-sleep">-</div>
+        <div class="stat-unit">時間</div>
+        <div class="stat-label">頭痛時睡眠</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="mig-total">0</div>
+        <div class="stat-unit">回</div>
+        <div class="stat-label">累計</div>
+      </div>
+    </div>
+    <div class="card" id="mig-correlation" style="display:none;">
+      <div class="card-title">💡 睡眠との相関分析</div>
+      <p id="mig-correlation-text" style="font-size:13px;color:var(--text2);line-height:1.6;"></p>
+    </div>
+    <div class="section-title">記録履歴</div>
+    <div class="card">
+      <div id="migraine-history"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Nav -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-home" onclick="switchTab('home')">
+    <span class="nav-icon">🏠</span><span>ホーム</span>
+  </button>
+  <button class="nav-btn" id="nav-record" onclick="switchTab('record')">
+    <span class="nav-icon">✏️</span><span>記録</span>
+  </button>
+  <button class="nav-btn" id="nav-graph" onclick="switchTab('graph')">
+    <span class="nav-icon">📊</span><span>グラフ</span>
+  </button>
+  <button class="nav-btn" id="nav-bgm" onclick="switchTab('bgm')">
+    <span class="nav-icon">🎵</span><span>BGM</span>
+  </button>
+  <button class="nav-btn" id="nav-migraine" onclick="switchTab('migraine')">
+    <span class="nav-icon">💊</span><span>頭痛</span>
+  </button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── STORAGE ──
+const DB = {
+  getSleep:    () => { try { return JSON.parse(localStorage.getItem('nemuri_sleep')||'[]'); } catch { return []; } },
+  saveSleep:   d  => localStorage.setItem('nemuri_sleep', JSON.stringify(d)),
+  getMigraine: () => { try { return JSON.parse(localStorage.getItem('nemuri_migraine')||'[]'); } catch { return []; } },
+  saveMigraine:d  => localStorage.setItem('nemuri_migraine', JSON.stringify(d)),
+};
+
+// ── HELPERS ──
+const todayStr = () => new Date().toISOString().split('T')[0];
+
+function formatDate(s) {
+  const d = new Date(s + 'T00:00:00');
+  return `${d.getMonth()+1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]})`;
+}
+
+function calcHours(bed, wake) {
+  const [bh,bm] = bed.split(':').map(Number);
+  const [wh,wm] = wake.split(':').map(Number);
+  let m = (wh*60+wm)-(bh*60+bm);
+  if (m < 0) m += 1440;
+  return Math.round(m/6)/10;
+}
+
+function calcFatigue(h, q) {
+  let hs;
+  if (h < 4) hs = 5;
+  else if (h < 6) hs = 10 + (h-4)*20;
+  else if (h < 7) hs = 50 + (h-6)*20;
+  else if (h <= 8.5) hs = 70 + (h-7)*20;
+  else hs = Math.max(50, 100-(h-8.5)*15);
+  return Math.max(0, Math.min(100, Math.round(100-(hs*0.55 + q*10*0.45))));
+}
+
+function fatigueInfo(f) {
+  if (f <= 20) return { status:'絶好調 💪', color:'#3fb950', advice:'コンディション最高です！\n重要な仕事や意思決定に最適な日。' };
+  if (f <= 40) return { status:'好調 😊', color:'#58a6ff', advice:'良いコンディションです。\n集中力を要する作業に向いています。' };
+  if (f <= 60) return { status:'普通 😐', color:'#d29922', advice:'平均的なコンディション。\n無理せず過ごすことをおすすめします。' };
+  if (f <= 80) return { status:'やや疲れ気味 😔', color:'#f0883e', advice:'疲れが溜まっています。\n早めの就寝とBGMを試してみてください。' };
+  return { status:'疲労が高い 😫', color:'#f85149', advice:'疲労が蓄積しています。\n今夜は早寝してBGMも活用しましょう。' };
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ── TABS ──
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(e => e.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  document.getElementById('nav-'+tab).classList.add('active');
+  if (tab==='home')     renderHome();
+  if (tab==='record')   renderRecord();
+  if (tab==='graph')    renderGraphs();
+  if (tab==='migraine') renderMigraine();
+}
+
+// ── HOME ──
+function renderHome() {
+  const data = DB.getSleep();
+  const td = data.find(d => d.date === todayStr());
+  if (!td) {
+    document.getElementById('home-empty').style.display = 'block';
+    document.getElementById('home-data').style.display = 'none';
+    return;
+  }
+  document.getElementById('home-empty').style.display = 'none';
+  document.getElementById('home-data').style.display = 'block';
+
+  document.getElementById('stat-hours').textContent = td.hours;
+  document.getElementById('stat-quality').textContent = td.quality;
+  document.getElementById('stat-wake').textContent = td.waketime;
+
+  const f = td.fatigue, info = fatigueInfo(f);
+  const circle = document.getElementById('fatigue-circle');
+  circle.style.borderColor = info.color;
+  document.getElementById('fatigue-num').textContent = f;
+  document.getElementById('fatigue-num').style.color = info.color;
+  document.getElementById('fatigue-status').textContent = info.status;
+  document.getElementById('fatigue-advice').textContent = info.advice;
+
+  const sorted = [...data].sort((a,b) => b.date.localeCompare(a.date));
+  let streak = 0, check = new Date();
+  for (const rec of sorted) {
+    const checkS = check.toISOString().split('T')[0];
+    if (rec.date === checkS && rec.waketime <= '07:10') { streak++; check.setDate(check.getDate()-1); }
+    else if (rec.date === checkS) break;
+    else break;
+  }
+  document.getElementById('streak-count').textContent = streak;
+}
+
+// ── RECORD ──
+function updateQuality(v) {
+  document.getElementById('quality-val').textContent = v;
+  const em = ['','😫','😩','😪','😔','😐','🙂','😊','😄','🤩','🌟'];
+  document.getElementById('quality-emoji').textContent = em[v]||'😐';
+}
+
+function saveRecord() {
+  const date     = document.getElementById('rec-date').value;
+  const bedtime  = document.getElementById('rec-bedtime').value;
+  const waketime = document.getElementById('rec-waketime').value;
+  const quality  = parseInt(document.getElementById('rec-quality').value);
+  const memo     = document.getElementById('rec-memo').value;
+  if (!date||!bedtime||!waketime) { showToast('⚠️ 日付と時間を入力してください'); return; }
+  const hours   = calcHours(bedtime, waketime);
+  const fatigue = calcFatigue(hours, quality);
+  const data = DB.getSleep();
+  const idx = data.findIndex(d => d.date === date);
+  const rec = {date,bedtime,waketime,quality,memo,hours,fatigue};
+  if (idx>=0) data[idx]=rec; else data.push(rec);
+  DB.saveSleep(data);
+  document.getElementById('rec-memo').value = '';
+  showToast('✅ 記録しました！');
+  renderRecord();
+}
+
+function renderRecord() {
+  document.getElementById('rec-date').value = todayStr();
+  const data = DB.getSleep().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+  const el = document.getElementById('recent-records');
+  if (!data.length) { el.innerHTML='<div class="empty-state" style="padding:16px;"><p>まだ記録がありません</p></div>'; return; }
+  el.innerHTML = data.map(d => {
+    const info = fatigueInfo(d.fatigue);
+    return `<div class="record-item">
+      <div class="record-date">${formatDate(d.date)}</div>
+      <div class="record-stats">
+        <span>🌙 ${d.bedtime}</span><span>☀️ ${d.waketime}</span>
+        <span>⏱ ${d.hours}h</span>
+        <span style="color:${info.color}">疲労 ${d.fatigue}%</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── GRAPHS ──
+let chartS=null, chartF=null;
+function renderGraphs() {
+  const data = DB.getSleep().sort((a,b)=>a.date.localeCompare(b.date)).slice(-7);
+  if (!data.length) return;
+  const labels   = data.map(d=>formatDate(d.date));
+  const hours    = data.map(d=>d.hours);
+  const fatigues = data.map(d=>d.fatigue);
+  document.getElementById('avg-sleep').textContent   = (hours.reduce((a,b)=>a+b,0)/hours.length).toFixed(1);
+  document.getElementById('avg-quality').textContent = (data.map(d=>d.quality).reduce((a,b)=>a+b,0)/data.length).toFixed(1);
+  document.getElementById('avg-fatigue').textContent = Math.round(fatigues.reduce((a,b)=>a+b,0)/fatigues.length);
+  const base = { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#8b949e',font:{size:10}},grid:{color:'#30363d'}},y:{ticks:{color:'#8b949e',font:{size:10}},grid:{color:'#30363d'}}} };
+  if (chartS) chartS.destroy();
+  chartS = new Chart(document.getElementById('chart-sleep'),   {type:'bar',  data:{labels, datasets:[{data:hours,    backgroundColor:'rgba(124,106,247,0.6)', borderColor:'#7c6af7', borderWidth:1, borderRadius:6}]}, options:{...base, scales:{...base.scales, y:{...base.scales.y, min:0, max:12, ticks:{...base.scales.y.ticks, callback:v=>v+'h'}}}}});
+  if (chartF) chartF.destroy();
+  chartF = new Chart(document.getElementById('chart-fatigue'), {type:'line', data:{labels, datasets:[{data:fatigues, borderColor:'#f0883e', backgroundColor:'rgba(240,136,62,0.15)', tension:0.3, fill:true, pointBackgroundColor:'#f0883e', pointRadius:4}]}, options:{...base, scales:{...base.scales, y:{...base.scales.y, min:0, max:100, ticks:{...base.scales.y.ticks, callback:v=>v+'%'}}}}});
+}
+
+// ── BGM ──
+let audioCtx=null, gainMaster=null, currentNodes=null, timerHandle=null, timerRemain=0;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new(window.AudioContext||window.webkitAudioContext)();
+    gainMaster = audioCtx.createGain();
+    gainMaster.gain.value = parseFloat(document.getElementById('bgm-volume').value)/100;
+    gainMaster.connect(audioCtx.destination);
+  }
+  if (audioCtx.state==='suspended') audioCtx.resume();
+}
+
+function stopBGM() {
+  if (currentNodes) {
+    try { gainMaster.gain.setTargetAtTime(0, audioCtx.currentTime, 0.3); } catch(e){}
+    setTimeout(() => {
+      try { currentNodes.forEach(n => { try{n.stop();}catch(e){} }); } catch(e){}
+      if (gainMaster) gainMaster.gain.value = parseFloat(document.getElementById('bgm-volume').value)/100;
+    }, 400);
+    currentNodes = null;
+  }
+  document.querySelectorAll('.bgm-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('now-playing-bar').style.display = 'none';
+  if (timerHandle) { clearInterval(timerHandle); timerHandle=null; }
+  document.getElementById('timer-display').textContent = '';
+}
+
+function playBGM(type) {
+  stopBGM();
+  setTimeout(() => {
+    initAudio();
+    gainMaster.gain.value = 0;
+    gainMaster.gain.setTargetAtTime(parseFloat(document.getElementById('bgm-volume').value)/100, audioCtx.currentTime, 1.5);
+    const nodes = [];
+
+    if (type === 'delta' || type === 'theta' || type === 'alpha') {
+      // バイノーラルビート
+      const cfg = { delta:{base:120,beat:2}, theta:{base:180,beat:6}, alpha:{base:200,beat:10} };
+      const {base, beat} = cfg[type];
+      const oscL = audioCtx.createOscillator(), panL = audioCtx.createStereoPanner();
+      oscL.type='sine'; oscL.frequency.value=base; panL.pan.value=-1;
+      oscL.connect(panL); panL.connect(gainMaster); oscL.start(); nodes.push(oscL);
+      const oscR = audioCtx.createOscillator(), panR = audioCtx.createStereoPanner();
+      oscR.type='sine'; oscR.frequency.value=base+beat; panR.pan.value=1;
+      oscR.connect(panR); panR.connect(gainMaster); oscR.start(); nodes.push(oscR);
+      // 倍音を少し混ぜて自然な音に
+      const osc2 = audioCtx.createOscillator(), g2 = audioCtx.createGain(), f2 = audioCtx.createBiquadFilter();
+      osc2.type='sine'; osc2.frequency.value=base*1.5; g2.gain.value=0.12; f2.type='lowpass'; f2.frequency.value=400;
+      osc2.connect(g2); g2.connect(f2); f2.connect(gainMaster); osc2.start(); nodes.push(osc2);
+
+    } else if (type === 'rain') {
+      // ホワイトノイズ（雨音）
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let lo=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; lo=(lo+(0.02*w))/1.02; d[i]=lo*3.5; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const f1 = audioCtx.createBiquadFilter(); f1.type='bandpass'; f1.frequency.value=1000; f1.Q.value=0.4;
+      const f2 = audioCtx.createBiquadFilter(); f2.type='lowpass'; f2.frequency.value=3500;
+      src.connect(f1); f1.connect(f2); f2.connect(gainMaster); src.start(); nodes.push(src);
+
+    } else if (type === 'brown') {
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let last=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*4.0; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=800; lp.Q.value=0.5;
+      src.connect(lp); lp.connect(gainMaster); src.start(); nodes.push(src);
+
+    } else if (type === 'wave') {
+      // 波音: ブラウンノイズ + LFOで寄せては返すリズム
+      const bufSize = audioCtx.sampleRate*8, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let last=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.0; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=700;
+      const lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain(), waveG = audioCtx.createGain();
+      lfo.frequency.value=0.14; lfoG.gain.value=0.45; waveG.gain.value=0.55;
+      lfo.connect(lfoG); lfoG.connect(waveG.gain);
+      src.connect(lp); lp.connect(waveG); waveG.connect(gainMaster);
+      lfo.start(); src.start(); nodes.push(src, lfo);
+
+    } else if (type === 'fire') {
+      // 焚き火: 低域ノイズ＋ゆらぎLFO＋ランダムパチパチ
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let last=0;
+        for (let i=0; i<bufSize; i++) {
+          const w=Math.random()*2-1; last=(last+0.025*w)/1.025;
+          d[i] = last*2.5 + (Math.random()<0.0015 ? (Math.random()*2-1)*0.7 : 0);
+        }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const hp = audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=150;
+      const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2200;
+      const lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain(), fireG = audioCtx.createGain();
+      lfo.frequency.value=0.07; lfoG.gain.value=0.18; fireG.gain.value=0.82;
+      lfo.connect(lfoG); lfoG.connect(fireG.gain);
+      src.connect(hp); hp.connect(lp); lp.connect(fireG); fireG.connect(gainMaster);
+      lfo.start(); src.start(); nodes.push(src, lfo);
+
+    } else if (type === 'forest') {
+      // 森: 葉ずれ（軽いノイズ）＋鳥のさえずり
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let lo=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; lo=(lo+0.05*w)/1.05; d[i]=lo*1.8; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=0.9;
+      src.connect(bp); bp.connect(gainMaster); src.start(); nodes.push(src);
+      const chirp = () => {
+        if (!currentNodes) return;
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        const freq = 2200 + Math.random()*1200;
+        o.type='sine'; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        o.frequency.linearRampToValueAtTime(freq*1.4, audioCtx.currentTime+0.07);
+        o.frequency.linearRampToValueAtTime(freq*1.1, audioCtx.currentTime+0.18);
+        g.gain.setValueAtTime(0, audioCtx.currentTime);
+        g.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime+0.02);
+        g.gain.linearRampToValueAtTime(0, audioCtx.currentTime+0.22);
+        o.connect(g); g.connect(gainMaster); o.start(); o.stop(audioCtx.currentTime+0.25);
+        if (Math.random()<0.4) setTimeout(chirp, 200+Math.random()*400);
+        setTimeout(chirp, 2500+Math.random()*6000);
+      };
+      setTimeout(chirp, 800+Math.random()*2000);
+
+    } else if (type === 'stream') {
+      // せせらぎ: 中域ノイズ＋速いLFOでポコポコ感
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let lo=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; lo=(lo+0.03*w)/1.03; d[i]=lo*4.5; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=900; bp.Q.value=0.6;
+      const lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain(), stG = audioCtx.createGain();
+      lfo.frequency.value=2.8; lfoG.gain.value=0.25; stG.gain.value=0.75;
+      lfo.connect(lfoG); lfoG.connect(stG.gain);
+      src.connect(bp); bp.connect(stG); stG.connect(gainMaster);
+      lfo.start(); src.start(); nodes.push(src, lfo);
+
+    } else if (type === 'wind') {
+      // 風: バンドパスノイズ＋超スロー周波数スイープ
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let last=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; last=(last+0.03*w)/1.03; d[i]=last*3.0; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=350; bp.Q.value=1.8;
+      const lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain(), windG = audioCtx.createGain();
+      lfo.frequency.value=0.04; lfoG.gain.value=0.45; windG.gain.value=0.55;
+      lfo.connect(lfoG); lfoG.connect(windG.gain);
+      src.connect(bp); bp.connect(windG); windG.connect(gainMaster);
+      lfo.start(); src.start(); nodes.push(src, lfo);
+
+    } else if (type === 'night') {
+      // 夜の虫: AM変調オシレーターで鈴虫・コオロギ
+      const makeCricket = (freq, rate, pan) => {
+        const osc = audioCtx.createOscillator(), am = audioCtx.createOscillator();
+        const amG = audioCtx.createGain(), g = audioCtx.createGain(), p = audioCtx.createStereoPanner();
+        osc.frequency.value=freq; osc.type='sine';
+        am.frequency.value=rate; am.type='square';
+        amG.gain.value=0.5; g.gain.value=0.07; p.pan.value=pan;
+        am.connect(amG); amG.connect(g.gain); osc.connect(g); g.connect(p); p.connect(gainMaster);
+        osc.start(); am.start(); nodes.push(osc, am);
+      };
+      makeCricket(4200, 18, -0.4); makeCricket(3800, 22, 0.4);
+      makeCricket(4500, 15, -0.7); makeCricket(3600, 20,  0.7);
+      makeCricket(4800, 25,  0.0);
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const d = buf.getChannelData(0); let lo=0;
+      for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; lo=(lo+0.04*w)/1.04; d[i]=lo*1.2; }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=2200; bp.Q.value=2.5;
+      src.connect(bp); bp.connect(gainMaster); src.start(); nodes.push(src);
+
+    } else if (type === 'storm') {
+      // 雷雨: 激しい雨＋ランダム雷
+      const bufSize = audioCtx.sampleRate*4, buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+      for (let c=0; c<2; c++) {
+        const d = buf.getChannelData(c); let lo=0;
+        for (let i=0; i<bufSize; i++) { const w=Math.random()*2-1; lo=(lo+0.02*w)/1.02; d[i]=lo*5.5; }
+      }
+      const src = audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+      const f1 = audioCtx.createBiquadFilter(); f1.type='bandpass'; f1.frequency.value=1300; f1.Q.value=0.4;
+      const f2 = audioCtx.createBiquadFilter(); f2.type='lowpass'; f2.frequency.value=5000;
+      src.connect(f1); f1.connect(f2); f2.connect(gainMaster); src.start(); nodes.push(src);
+      const thunder = () => {
+        if (!currentNodes) return;
+        const tBuf = audioCtx.createBuffer(1, audioCtx.sampleRate*2, audioCtx.sampleRate);
+        const td = tBuf.getChannelData(0);
+        for (let i=0; i<td.length; i++) td[i]=(Math.random()*2-1)*Math.exp(-i/(audioCtx.sampleRate*0.35));
+        const tSrc = audioCtx.createBufferSource(), tG = audioCtx.createGain(), tF = audioCtx.createBiquadFilter();
+        tSrc.buffer=tBuf; tF.type='lowpass'; tF.frequency.value=180;
+        tG.gain.setValueAtTime(2.5, audioCtx.currentTime);
+        tG.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime+1.8);
+        tSrc.connect(tF); tF.connect(tG); tG.connect(gainMaster); tSrc.start();
+        setTimeout(thunder, 7000+Math.random()*18000);
+      };
+      setTimeout(thunder, 2000+Math.random()*6000);
+    }
+
+    currentNodes = nodes;
+    const names = {
+      delta:'🌙 睡眠用BGM（デルタ波）', theta:'💤 うとうとBGM（シータ波）', alpha:'😌 リラックスBGM（アルファ波）',
+      rain:'🌧️ 雨音', wave:'🌊 波音', fire:'🔥 焚き火',
+      forest:'🌲 森・鳥のさえずり', stream:'🏔️ 川のせせらぎ', wind:'💨 風',
+      night:'🌃 夜の虫の声', storm:'⛈️ 雷雨', brown:'🎧 ブラウンノイズ'
+    };
+    const subs = {
+      delta:'イヤホン推奨・深い眠りへ', theta:'入眠直前・まどろみ状態へ', alpha:'就寝前・リラックスに',
+      rain:'しとしと雨・集中・入眠', wave:'波が寄せては返す', fire:'パチパチ・暖かい焚き火',
+      forest:'葉ずれと鳥のさえずり', stream:'山の冷たい川音', wind:'そよ風から強風へ',
+      night:'鈴虫・コオロギ・夏の夜', storm:'嵐の雨と雷鳴', brown:'低音ノイズ・深いリラックス'
+    };
+    document.getElementById('now-playing-name').textContent = names[type];
+    document.getElementById('now-playing-sub').textContent  = subs[type];
+    document.getElementById('now-playing-bar').style.display = 'flex';
+    document.getElementById('bgm-'+type).classList.add('active');
+  }, 500);
+}
+
+function updateVolume(v) { if(gainMaster) gainMaster.gain.setTargetAtTime(v/100, audioCtx.currentTime, 0.1); }
+
+function setTimer(mins) {
+  document.querySelectorAll('.timer-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('timer-'+mins).classList.add('active');
+  if (timerHandle) { clearInterval(timerHandle); timerHandle=null; }
+  if (mins===0) { document.getElementById('timer-display').textContent=''; return; }
+  timerRemain = mins*60; updateTimerDisp();
+  timerHandle = setInterval(() => {
+    timerRemain--;
+    if (timerRemain<=0) { clearInterval(timerHandle); timerHandle=null; stopBGM(); showToast('⏰ タイマーが終了しました'); }
+    else { updateTimerDisp(); }
+  }, 1000);
+}
+function updateTimerDisp() {
+  const m=Math.floor(timerRemain/60), s=timerRemain%60;
+  document.getElementById('timer-display').textContent = `残り ${m}:${String(s).padStart(2,'0')}`;
+}
+
+// ── 就寝リマインダー ──
+let swReg = null;
+
+async function saveReminder() {
+  const time = document.getElementById('reminder-time').value;
+  if (!time) return;
+
+  if (!('Notification' in window)) { showToast('⚠️ このブラウザは通知非対応です'); return; }
+
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { showToast('⚠️ 通知が拒否されました。ブラウザ設定から許可してください'); return; }
+
+  localStorage.setItem('nemuri_reminder', time);
+
+  // Service Worker 経由で通知をスケジュール
+  if (swReg?.active) {
+    swReg.active.postMessage({ type: 'SCHEDULE_REMINDER', time });
+  } else {
+    // SW未対応環境: ページが開いている間のみ動作するフォールバック
+    scheduleReminderFallback(time);
+  }
+
+  updateNotifStatus();
+  showToast(`🔔 ${time} に就寝リマインダーを設定しました`);
+}
+
+function cancelReminder() {
+  localStorage.removeItem('nemuri_reminder');
+  if (swReg?.active) swReg.active.postMessage({ type: 'CANCEL_REMINDER' });
+  updateNotifStatus();
+  showToast('🔕 リマインダーをオフにしました');
+}
+
+function updateNotifStatus() {
+  const time = localStorage.getItem('nemuri_reminder');
+  const el = document.getElementById('notif-status');
+  if (time) {
+    el.textContent = `🔔 毎晩 ${time} に通知します`;
+    el.style.color = 'var(--green)';
+    document.getElementById('reminder-time').value = time;
+  } else {
+    el.textContent = '🔕 通知は未設定です';
+    el.style.color = 'var(--text2)';
+  }
+}
+
+// SW未登録時の簡易フォールバック（ページが開いている間のみ）
+let fallbackTimer = null;
+function scheduleReminderFallback(time) {
+  if (fallbackTimer) clearTimeout(fallbackTimer);
+  const [h, m] = time.split(':').map(Number);
+  const now = new Date(), target = new Date();
+  target.setHours(h, m, 0, 0);
+  if (target <= now) target.setDate(target.getDate()+1);
+  fallbackTimer = setTimeout(() => {
+    new Notification('🌙 NEMURI', { body: '就寝時間です。良い眠りを！', icon: './icon.svg' });
+    scheduleReminderFallback(time);
+  }, target - now);
+}
+
+// ── MIGRAINE ──
+let selectedSev = 3;
+function selectSev(n) { selectedSev=n; for(let i=1;i<=5;i++) document.getElementById('sev-'+i).classList.toggle('active',i===n); }
+
+function saveMigraine() {
+  const data = DB.getMigraine();
+  data.push({ date:todayStr(), time:new Date().toLocaleTimeString('ja',{hour:'2-digit',minute:'2-digit'}), severity:selectedSev });
+  DB.saveMigraine(data); showToast('💊 片頭痛を記録しました'); renderMigraine();
+}
+
+function renderMigraine() {
+  selectSev(selectedSev);
+  const mData=DB.getMigraine(), sData=DB.getSleep();
+  const month = todayStr().substring(0,7);
+  document.getElementById('mig-month').textContent = mData.filter(d=>d.date.startsWith(month)).length;
+  document.getElementById('mig-total').textContent = mData.length;
+  const mDates = [...new Set(mData.map(d=>d.date))];
+  const ms = sData.filter(s=>mDates.includes(s.date));
+  if (ms.length>0) {
+    const avg = (ms.reduce((a,b)=>a+b.hours,0)/ms.length).toFixed(1);
+    document.getElementById('mig-avg-sleep').textContent = avg;
+    if (sData.length>1 && ms.length>=2) {
+      const allAvg = sData.reduce((a,b)=>a+b.hours,0)/sData.length;
+      const diff = allAvg - parseFloat(avg);
+      const el = document.getElementById('mig-correlation'); el.style.display='block';
+      document.getElementById('mig-correlation-text').textContent = diff>0.5
+        ? `片頭痛が起きた日の前夜は、平均より${diff.toFixed(1)}時間少ない睡眠でした。睡眠不足と片頭痛に相関がある可能性があります。早寝を意識することで予防につながるかもしれません。`
+        : `今のところ、睡眠時間と片頭痛の明確な相関は見られません。記録を続けることでパターンが見えてきます。`;
+    }
+  }
+  const hist = [...mData].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10);
+  const se=['','😐','😟','😣','🤯','💀'], sl=['','軽い','中程度','強い','激しい','最悪'];
+  const el = document.getElementById('migraine-history');
+  if (!hist.length) { el.innerHTML='<div class="empty-state" style="padding:16px;"><p>記録がありません</p></div>'; return; }
+  el.innerHTML = hist.map(d=>`<div class="migraine-item"><span>${formatDate(d.date)} ${d.time}</span><span class="sev-badge">${se[d.severity]} ${sl[d.severity]}</span></div>`).join('');
+}
+
+// ── PWA: Service Worker & Install Prompt ──
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('install-banner').style.display = 'flex';
+});
+
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').style.display = 'none';
+  deferredInstallPrompt = null;
+  showToast('✅ ホーム画面に追加しました！');
+});
+
+async function triggerInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  if (outcome === 'accepted') deferredInstallPrompt = null;
+}
+
+async function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    swReg = await navigator.serviceWorker.register('./sw.js');
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data?.type === 'REMINDER_FIRED') {
+        // 翌日の再スケジュール
+        const time = localStorage.getItem('nemuri_reminder');
+        if (time && swReg?.active) swReg.active.postMessage({ type: 'SCHEDULE_REMINDER', time });
+      }
+    });
+    // 保存済みリマインダーを再スケジュール
+    const savedTime = localStorage.getItem('nemuri_reminder');
+    if (savedTime && swReg.active) swReg.active.postMessage({ type: 'SCHEDULE_REMINDER', time: savedTime });
+  } catch(e) {
+    console.warn('SW登録失敗（ローカルファイルでは正常）:', e.message);
+  }
+}
+
+// ── INIT ──
+document.addEventListener('DOMContentLoaded', () => {
+  const n = new Date(), days = '日月火水木金土';
+  document.getElementById('header-date').textContent = `${n.getMonth()+1}月${n.getDate()}日(${days[n.getDay()]})`;
+  document.getElementById('rec-date').value = todayStr();
+  updateQuality(5); selectSev(3); renderHome(); renderRecord();
+  updateNotifStatus();
+  registerSW();
+});
+</script>
+</body>
+</html>
